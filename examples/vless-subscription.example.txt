@@ -1,0 +1,3 @@
+# 仅用于解析器离线测试的虚构 URI；不是可连接节点。
+vless://00000000-0000-4000-8000-000000000000@edge.example.invalid:443?encryption=none&security=reality&type=tcp&sni=cover.example.invalid&fp=chrome&pbk=FAKE_PUBLIC_KEY&sid=0123456789abcdef#Example-TCP-Reality
+vless://00000000-0000-4000-8000-000000000000@edge.example.invalid:443?encryption=none&security=reality&type=xhttp&sni=cover.example.invalid&fp=chrome&pbk=FAKE_PUBLIC_KEY&sid=0123456789abcdef&path=%2Fsample&host=cover.example.invalid&mode=auto#Example-XHTTP-Reality
