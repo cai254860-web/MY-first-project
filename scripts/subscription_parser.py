@@ -80,7 +80,7 @@ def parse_vless_uri(uri: str, used_names: set[str] | None = None) -> dict:
         "port": port,
         "uuid": user_id,
         "udp": True,
-        "encryption": _first(params, "encryption", default="none"),
+        "encryption": "" if _first(params, "encryption", default="none").lower() == "none" else _first(params, "encryption"),
         "network": network,
     }
     flow = _first(params, "flow")
@@ -116,8 +116,8 @@ def parse_vless_uri(uri: str, used_names: set[str] | None = None) -> dict:
         mode = _first(params, "mode")
         if xhttp_host:
             xhttp["host"] = xhttp_host
-        if mode:
-            if mode not in {"auto", "stream-one", "stream-up", "packet-up"}:
+        if mode and mode != "auto":
+            if mode not in {"stream-one", "stream-up", "packet-up"}:
                 raise ValueError(f"节点“{name}”的 XHTTP mode 无效。")
             xhttp["mode"] = mode
         node["xhttp-opts"] = xhttp
