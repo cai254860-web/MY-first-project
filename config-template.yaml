@@ -1,0 +1,109 @@
+# Mihomo template. Generated locally; do not commit real provider data.
+mixed-port: 7890
+allow-lan: false
+bind-address: "127.0.0.1"
+mode: rule
+log-level: info
+ipv6: false
+unified-delay: true
+tcp-concurrent: true
+
+profile:
+  store-selected: true
+  store-fake-ip: true
+
+dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter-mode: blacklist
+  fake-ip-filter:
+    - "*.lan"
+    - "+.local"
+    - "localhost"
+  default-nameserver:
+    - 223.5.5.5
+    - 223.6.6.6
+  nameserver:
+    - https://doh.pub/dns-query
+    - https://dns.alidns.com/dns-query
+  proxy-server-nameserver:
+    - https://doh.pub/dns-query
+    - https://dns.alidns.com/dns-query
+  direct-nameserver:
+    - 223.5.5.5
+    - 223.6.6.6
+
+tun:
+  enable: false
+  stack: system
+  auto-route: false
+  auto-detect-interface: false
+
+proxies: []
+proxy-providers: {}
+
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - 手动选择
+      - AUTO
+      - FALLBACK
+      - DIRECT
+
+  - name: 手动选择
+    type: select
+    proxies:
+      - DIRECT
+    use: []
+
+  - name: AUTO
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 80
+    lazy: true
+    use: []
+
+  - name: FALLBACK
+    type: fallback
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    lazy: true
+    use: []
+
+  - name: AI
+    type: select
+    proxies: [PROXY, AUTO, FALLBACK, 手动选择, DIRECT]
+
+  - name: Google
+    type: select
+    proxies: [PROXY, AUTO, FALLBACK, 手动选择, DIRECT]
+
+  - name: YouTube
+    type: select
+    proxies: [PROXY, AUTO, FALLBACK, 手动选择, DIRECT]
+
+  - name: Social
+    type: select
+    proxies: [PROXY, AUTO, FALLBACK, 手动选择, DIRECT]
+
+  - name: Developer
+    type: select
+    proxies: [PROXY, AUTO, FALLBACK, 手动选择, DIRECT]
+
+  - name: Streaming
+    type: select
+    proxies: [PROXY, AUTO, FALLBACK, 手动选择, DIRECT]
+
+  - name: Microsoft
+    type: select
+    proxies: [DIRECT, PROXY, AUTO, FALLBACK, 手动选择]
+
+  - name: Others
+    type: select
+    proxies: [PROXY, AUTO, FALLBACK, 手动选择, DIRECT]
+
+rules: []
