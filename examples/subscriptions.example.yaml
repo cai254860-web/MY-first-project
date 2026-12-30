@@ -1,0 +1,5 @@
+# CI 专用示例；不是有效订阅地址，也不要替换成真实凭据后提交。
+providers:
+  - name: primary
+    url: https://example.invalid/replace-with-your-subscription
+    interval: 3600
