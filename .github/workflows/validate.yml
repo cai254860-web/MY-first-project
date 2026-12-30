@@ -1,0 +1,40 @@
+name: Validate Mihomo template
+
+on:
+  push:
+    paths:
+      - "config-template.yaml"
+      - "routing.yaml"
+      - "scripts/**"
+      - "examples/**"
+      - "requirements.txt"
+      - ".github/workflows/validate.yml"
+  pull_request:
+    paths:
+      - "config-template.yaml"
+      - "routing.yaml"
+      - "scripts/**"
+      - "examples/**"
+      - "requirements.txt"
+      - ".github/workflows/validate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Build using the non-secret example
+        run: python scripts/build_config.py --subscriptions examples/subscriptions.example.yaml --output /tmp/mihomo-config.yaml --allow-example
+      - name: Check whitespace errors
+        run: git diff --check
