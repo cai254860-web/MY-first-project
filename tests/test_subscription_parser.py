@@ -22,6 +22,7 @@ class SubscriptionParserTests(unittest.TestCase):
         node = parse_subscription(uri)[0]
         self.assertEqual(node["type"], "vless")
         self.assertEqual(node["network"], "tcp")
+        self.assertEqual(node["encryption"], "")
         self.assertEqual(node["reality-opts"]["public-key"], "FAKE_PUBLIC_KEY")
         self.assertEqual(node["reality-opts"]["short-id"], "0123456789abcdef")
         self.assertEqual(node["servername"], "cover.example.invalid")
@@ -37,7 +38,7 @@ class SubscriptionParserTests(unittest.TestCase):
         self.assertEqual(node["network"], "xhttp")
         self.assertEqual(node["xhttp-opts"]["path"], "/sample")
         self.assertEqual(node["xhttp-opts"]["host"], "cover.example.invalid")
-        self.assertEqual(node["xhttp-opts"]["mode"], "auto")
+        self.assertNotIn("mode", node["xhttp-opts"])  # Mihomo uses its own default for URI mode=auto.
 
     def test_decode_base64_subscription(self):
         uri = f"vless://{UUID}@edge.example.invalid:443?security=none&type=tcp#Example"
