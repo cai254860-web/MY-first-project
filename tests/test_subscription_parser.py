@@ -1,6 +1,9 @@
 import base64
+import sys
 import unittest
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from subscription_parser import decode_subscription, parse_subscription
 
 
