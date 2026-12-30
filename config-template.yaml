@@ -1,4 +1,5 @@
 # Mihomo template. Generated locally; do not commit real provider data.
+# Local proxy listener: loopback only; LAN sharing stays disabled for safety.
 mixed-port: 7890
 allow-lan: false
 bind-address: "127.0.0.1"
@@ -14,6 +15,9 @@ profile:
 
 dns:
   enable: true
+  cache-algorithm: arc
+  use-hosts: true
+  use-system-hosts: true
   ipv6: false
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
@@ -22,19 +26,50 @@ dns:
     - "*.lan"
     - "+.local"
     - "localhost"
+    # Keep common OS connectivity checks and push services on real DNS.
+    - "+.msftconnecttest.com"
+    - "+.msftncsi.com"
+    - "+.push.apple.com"
+    - "+.stun.playstation.net"
+    - "+.xboxlive.com"
   default-nameserver:
     - 223.5.5.5
     - 223.6.6.6
+  # Primary DNS: reliable resolvers commonly reachable on mainland networks.
   nameserver:
     - https://doh.pub/dns-query
     - https://dns.alidns.com/dns-query
+  # Bootstrap DNS for proxy node hostnames.
   proxy-server-nameserver:
     - https://doh.pub/dns-query
     - https://dns.alidns.com/dns-query
+  # Re-resolve DIRECT destinations with the same domestic DNS pair.
   direct-nameserver:
     - 223.5.5.5
     - 223.6.6.6
+  # Backup resolvers help with international domains when primary answers look domestic.
+  fallback:
+    - tls://1.1.1.1
+    - tls://8.8.4.4
+  fallback-filter:
+    geoip: true
+    geoip-code: CN
+    domain:
+      - "+.google.com"
+      - "+.youtube.com"
+      - "+.googlevideo.com"
+      - "+.facebook.com"
+      - "+.instagram.com"
+      - "+.tiktok.com"
+      - "+.tiktokv.com"
+      - "+.tiktokcdn.com"
+      - "+.openai.com"
+      - "+.chatgpt.com"
+      - "+.claude.ai"
+      - "+.anthropic.com"
 
+# TUN remains disabled; enable it only after checking the target client's
+# own routing and DNS settings.
 tun:
   enable: false
   stack: system
