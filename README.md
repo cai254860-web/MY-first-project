@@ -16,38 +16,38 @@
 
 需要 Python 3.10 或更新版本。
 
-1. 克隆仓库并进入目录：
+1. 克隆仓库并安装依赖：
 
-   \`\`\`bash
+   ~~~powershell
    git clone https://github.com/cai254860-web/MY-first-project.git
    cd MY-first-project
    python -m pip install -r requirements.txt
-   \`\`\`
+   ~~~
 
 2. 复制示例文件：
 
-   \`\`\`powershell
+   ~~~powershell
    Copy-Item examples/subscriptions.example.yaml subscriptions.local.yaml
-   \`\`\`
+   ~~~
 
-3. 在本地编辑 \`subscriptions.local.yaml\`。对于 3x-ui 的 VLESS URI 订阅，使用以下结构（URL 仅为占位符）：
+3. 在本地编辑 `subscriptions.local.yaml`。对于 3x-ui 的 VLESS URI 订阅，使用以下结构（URL 仅为占位符）：
 
-   \`\`\`yaml
+   ~~~yaml
    subscriptions:
      - name: my-vless
        format: v2ray
-       url: https://替换为你自己的订阅地址
-   \`\`\`
+       url: "https://替换为你自己的订阅地址"
+   ~~~
 
-   如果你还有已经是 Mihomo YAML 格式的订阅，也可以保留 \`providers\` 项。两种来源可以同时配置。
+   如果你还有已经是 Mihomo YAML 格式的订阅，也可以保留 `providers` 项。两种来源可以同时配置。
 
 4. 生成配置：
 
-   \`\`\`powershell
+   ~~~powershell
    python scripts/build_config.py --subscriptions subscriptions.local.yaml --output dist/config.yaml
-   \`\`\`
+   ~~~
 
-5. 在客户端导入本地生成的 \`dist/config.yaml\`。先备份现有配置，并用客户端的配置检查功能验证；不要直接覆盖仍在使用的配置。
+5. 在客户端导入本地生成的 `dist/config.yaml`。先备份现有配置，并用客户端的配置检查功能验证；不要直接覆盖仍在使用的配置。
 
 ## 更新节点
 
@@ -56,13 +56,13 @@
 ## 支持范围与限制
 
 - 当前转换器仅解析 VLESS URI；订阅里混有 VMess、Trojan、SS 等其他协议时会停止构建并提示，不会静默漏掉节点。
-- Reality 需要 URI 中提供公钥参数（通常为 \`pbk\`）；私钥不应出现在客户端订阅中。
-- XHTTP 的 path、host、mode 映射为 Mihomo 的 \`xhttp-opts\`。客户端必须使用支持 XHTTP 的 Mihomo 内核版本。
+- Reality 需要 URI 中提供公钥参数（通常为 `pbk`）；私钥不应出现在客户端订阅中。
+- XHTTP 的 path、host、mode 映射为 Mihomo 的 `xhttp-opts`；URI 中的 `mode=auto` 不直接写入 Mihomo，因为 Mihomo 使用 `stream-one`、`stream-up` 或 `packet-up` 等模式，`auto` 会留给内核默认值。客户端必须使用支持 XHTTP 的 Mihomo 内核版本。
 - 不同 Xray/Mihomo 版本和服务端参数可能存在兼容差异；通过离线解析测试不代表真实节点已连通，导入后仍需在客户端进行配置校验和连接测试。
 - 订阅抓取仅在本地运行。GitHub Actions 不读取真实订阅、不上传生成配置或构建产物。
 
 ## 安全说明
 
-- \`subscriptions.local.yaml\`、\`dist/\` 和 \`proxy_providers/\` 应加入 \`.gitignore\`。
+- `subscriptions.local.yaml`、`dist/` 和 `proxy_providers/` 已加入 `.gitignore`。
 - 不要把订阅 URL、节点 URI、UUID、密码或 Reality 密钥提交到公开仓库、issue 或聊天记录。
 - 订阅地址可能包含访问令牌，应按密码保护。
