@@ -1,0 +1,9 @@
+subscriptions.local.yaml
+subscriptions.*.local.yaml
+*.subscription.yaml
+dist/
+proxy_providers/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
