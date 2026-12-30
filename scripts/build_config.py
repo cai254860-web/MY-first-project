@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""Build a local Mihomo config from a safe template and private subscription URLs."""
+"""Build a local Mihomo config from private subscriptions and safe templates."""
 
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 import yaml
+
+from subscription_parser import MAX_SUBSCRIPTION_BYTES, parse_subscription
 
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_PATH = ROOT / "config-template.yaml"
 ROUTING_PATH = ROOT / "routing.yaml"
-NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+NAME_RE = __import__("re").compile(r"^[A-Za-z0-9_-]{1,40}$")
 REQUIRED_GROUPS = {
     "PROXY", "手动选择", "AUTO", "FALLBACK", "AI", "Google", "YouTube",
     "Social", "Developer", "Streaming", "Microsoft", "Others",
@@ -26,47 +28,79 @@ def load_yaml(path: Path):
     try:
         with path.open("r", encoding="utf-8") as handle:
             return yaml.safe_load(handle)
-    except OSError as exc:
-        raise ValueError(f"无法读取文件：{path}") from exc
-    except yaml.YAMLError as exc:
-        raise ValueError(f"YAML 格式错误：{path}") from exc
+    except OSError:
+        raise ValueError(f"无法读取文件：{path}") from None
+    except yaml.YAMLError:
+        raise ValueError(f"YAML 格式错误：{path}") from None
 
 
-def read_providers(path: Path, allow_example: bool) -> list[dict]:
+def validate_url(url: object, allow_example: bool) -> str:
+    if not isinstance(url, str):
+        raise ValueError("每个订阅源都必须提供 HTTPS URL。")
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("订阅地址必须是有效 HTTPS URL，且不能包含 URL 用户名或密码。")
+    if not allow_example and parsed.hostname.endswith(".invalid"):
+        raise ValueError("检测到示例域名；真实构建请使用本地订阅文件。")
+    return url
+
+
+def read_sources(path: Path, allow_example: bool) -> tuple[list[dict], list[dict]]:
     data = load_yaml(path)
-    if not isinstance(data, dict) or not isinstance(data.get("providers"), list):
-        raise ValueError("订阅文件必须包含 providers 列表。")
-    items = data["providers"]
-    if not 1 <= len(items) <= 20:
-        raise ValueError("providers 数量必须在 1 到 20 之间。")
-
-    result = []
-    seen = set()
-    for item in items:
+    if not isinstance(data, dict):
+        raise ValueError("订阅文件顶层必须是 YAML 对象。")
+    providers = data.get("providers", [])
+    subscriptions = data.get("subscriptions", [])
+    if not isinstance(providers, list) or not isinstance(subscriptions, list):
+        raise ValueError("providers 和 subscriptions 必须是列表。")
+    if len(providers) + len(subscriptions) > 20:
+        raise ValueError("订阅源总数不能超过 20。")
+    provider_result = []
+    source_names = set()
+    for item in providers:
         if not isinstance(item, dict):
             raise ValueError("每个 provider 必须是 YAML 对象。")
         name = item.get("name")
-        url = item.get("url")
+        if not isinstance(name, str) or not NAME_RE.fullmatch(name) or name in source_names:
+            raise ValueError("订阅源 name 必须唯一，且只能包含字母、数字、下划线和连字符（最多 40 位）。")
+        source_names.add(name)
+        url = validate_url(item.get("url"), allow_example)
         interval = item.get("interval", 3600)
-        if not isinstance(name, str) or not NAME_RE.fullmatch(name):
-            raise ValueError("provider name 只能包含英文字母、数字、下划线和连字符（最多 40 位）。")
-        if name in seen:
-            raise ValueError("provider name 不能重复。")
-        seen.add(name)
-        if not isinstance(url, str):
-            raise ValueError("每个 provider 都必须提供 HTTPS URL。")
-        parsed = urlparse(url)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-            raise ValueError("订阅地址必须是有效 HTTPS URL，且不能包含 URL 用户名或密码。")
-        if not allow_example and parsed.hostname.endswith(".invalid"):
-            raise ValueError("检测到示例域名；真实构建请使用本地订阅文件，或仅在 CI 示例测试时使用 --allow-example。")
         if isinstance(interval, bool) or not isinstance(interval, int) or not 300 <= interval <= 86400:
             raise ValueError("interval 必须是 300 到 86400 之间的整数秒。")
-        result.append({"name": name, "url": url, "interval": interval})
-    return result
+        provider_result.append({"name": name, "url": url, "interval": interval})
+
+    node_result = []
+    for item in subscriptions:
+        if not isinstance(item, dict):
+            raise ValueError("每个 subscriptions 项必须是 YAML 对象。")
+        name = item.get("name")
+        if not isinstance(name, str) or not NAME_RE.fullmatch(name) or name in source_names:
+            raise ValueError("订阅源 name 必须唯一，且只能包含字母、数字、下划线和连字符（最多 40 位）。")
+        source_names.add(name)
+        if item.get("format", "v2ray") != "v2ray":
+            raise ValueError("当前 subscriptions 只支持 format: v2ray。")
+        url = validate_url(item.get("url"), allow_example)
+        try:
+            request = Request(url, headers={"User-Agent": "Mihomo-Local-Config-Builder/1.0"})
+            with urlopen(request, timeout=25) as response:
+                final_url = urlparse(response.geturl())
+                if final_url.scheme != "https":
+                    raise ValueError("订阅重定向目标不是 HTTPS，已停止读取。")
+                raw = response.read(MAX_SUBSCRIPTION_BYTES + 1)
+            if len(raw) > MAX_SUBSCRIPTION_BYTES:
+                raise ValueError("订阅内容超过 5 MiB 限制。")
+            text = raw.decode("utf-8-sig")
+            node_result.extend(parse_subscription(text))
+        except ValueError:
+            raise
+        except Exception:
+            raise ValueError(f"无法读取或解析订阅源“{name}”；请检查网络和订阅格式（不会显示订阅地址）。") from None
+
+    return provider_result, node_result
 
 
-def validate_and_build(template: dict, routing: dict, providers: list[dict]) -> dict:
+def validate_and_build(template: dict, routing: dict, providers: list[dict], nodes: list[dict]) -> dict:
     if not isinstance(template, dict) or not isinstance(routing, dict):
         raise ValueError("模板和路由文件顶层必须是 YAML 对象。")
     groups = template.get("proxy-groups")
@@ -95,8 +129,16 @@ def validate_and_build(template: dict, routing: dict, providers: list[dict]) -> 
             },
         }
 
+    node_names = [node["name"] for node in nodes]
+    if len(node_names) != len(set(node_names)):
+        raise ValueError("转换后的节点名称重复。")
     for group_name in ("手动选择", "AUTO", "FALLBACK"):
-        group_map[group_name]["use"] = provider_names
+        group = group_map[group_name]
+        group["use"] = provider_names
+        if group_name == "手动选择":
+            group["proxies"] = ["DIRECT"] + node_names
+        else:
+            group["proxies"] = node_names
 
     rules = routing.get("rules")
     if not isinstance(rules, list) or not rules:
@@ -112,6 +154,7 @@ def validate_and_build(template: dict, routing: dict, providers: list[dict]) -> 
             raise ValueError(f"路由规则引用了不存在的策略组：{target}")
 
     result = dict(template)
+    result["proxies"] = nodes
     result["proxy-providers"] = provider_map
     result["rules"] = rules
     return result
@@ -121,14 +164,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="本地生成 Mihomo 配置；不会上传订阅信息。")
     parser.add_argument("--subscriptions", type=Path, default=ROOT / "subscriptions.local.yaml")
     parser.add_argument("--output", type=Path, default=ROOT / "dist" / "config.yaml")
-    parser.add_argument("--allow-example", action="store_true", help="允许使用 example.invalid，仅用于 CI 示例验证。")
+    parser.add_argument("--allow-example", action="store_true", help="允许 example.invalid，仅用于离线 CI 示例验证。")
     args = parser.parse_args()
 
     try:
-        providers = read_providers(args.subscriptions, args.allow_example)
+        providers, nodes = read_sources(args.subscriptions, args.allow_example)
+        if not providers and not nodes and not args.allow_example:
+            raise ValueError("订阅文件至少需要一个 providers 或 subscriptions 项。")
         template = load_yaml(TEMPLATE_PATH)
         routing = load_yaml(ROUTING_PATH)
-        config = validate_and_build(template, routing, providers)
+        config = validate_and_build(template, routing, providers, nodes)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open("w", encoding="utf-8", newline="\n") as handle:
             yaml.safe_dump(config, handle, allow_unicode=True, sort_keys=False, width=100)
@@ -140,7 +185,8 @@ def main() -> int:
         return 1
 
     print(f"配置已在本地生成：{args.output}")
-    print("订阅 URL 不会被打印或上传；请勿提交生成文件。")
+    print(f"本次生成包含 {len(nodes)} 个 VLESS 节点和 {len(providers)} 个 Mihomo provider。")
+    print("订阅 URL 和节点凭据不会被打印或上传；请勿提交生成文件。")
     return 0
 
 
