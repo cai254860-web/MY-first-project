@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import argparse
 import sys
+import socket
+import ssl
+from urllib.error import HTTPError, URLError
 from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
@@ -94,8 +97,27 @@ def read_sources(path: Path, allow_example: bool) -> tuple[list[dict], list[dict
             node_result.extend(parse_subscription(text))
         except ValueError:
             raise
-        except Exception:
-            raise ValueError(f"无法读取或解析订阅源“{name}”；请检查网络和订阅格式（不会显示订阅地址）。") from None
+        except HTTPError as exc:
+            raise ValueError(f"订阅服务器返回 HTTP {exc.code} {exc.reason}。请检查订阅是否过期、面板访问权限或服务器状态。订阅地址已隐藏。") from None
+        except URLError as exc:
+            reason = exc.reason
+            if isinstance(reason, socket.timeout):
+                detail = "连接超时"
+            elif isinstance(reason, ssl.SSLError):
+                detail = "TLS/证书握手失败"
+            elif isinstance(reason, socket.gaierror):
+                detail = "DNS 域名解析失败"
+            else:
+                detail = f"网络连接失败（{type(reason).__name__}）"
+            raise ValueError(f"{detail}。请检查本机网络、DNS、代理设置和订阅服务器状态。订阅地址已隐藏。") from None
+        except socket.timeout:
+            raise ValueError("连接订阅服务器超时。请稍后重试，或检查网络和代理设置。订阅地址已隐藏。") from None
+        except ssl.SSLError:
+            raise ValueError("订阅服务器 TLS/证书握手失败。请检查系统时间、网络拦截和服务器证书。订阅地址已隐藏。") from None
+        except UnicodeDecodeError:
+            raise ValueError("服务器返回的内容不是有效 UTF-8 文本，可能返回了压缩内容或非文本页面。") from None
+        except Exception as exc:
+            raise ValueError(f"读取订阅时发生 {type(exc).__name__}。请查看运行日志；订阅地址已隐藏。") from None
 
     return provider_result, node_result
 
