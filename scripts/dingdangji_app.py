@@ -69,8 +69,12 @@ class DingDangJiApp:
         self.check_btn.grid(row=1, column=0, sticky="ew", padx=4, pady=5)
         self.open_btn = ttk.Button(actions, text="打开配置文件夹", style="Action.TButton", command=self.open_output_folder)
         self.open_btn.grid(row=1, column=1, sticky="ew", padx=4, pady=5)
+        self.test_btn = ttk.Button(actions, text="仅测试订阅", style="Action.TButton", command=self.start_test)
+        self.test_btn.grid(row=2, column=0, sticky="ew", padx=4, pady=5)
         self.restore_btn = ttk.Button(actions, text="恢复上一份备份", style="Action.TButton", command=self.restore_backup)
-        self.restore_btn.grid(row=2, column=0, columnspan=2, sticky="ew", padx=4, pady=5)
+        self.restore_btn.grid(row=2, column=1, sticky="ew", padx=4, pady=5)
+        self.progress = ttk.Progressbar(actions, mode="indeterminate")
+        self.progress.grid(row=3, column=0, columnspan=2, sticky="ew", padx=4, pady=(8, 2))
         actions.columnconfigure(0, weight=1)
         actions.columnconfigure(1, weight=1)
 
