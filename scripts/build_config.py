@@ -93,7 +93,13 @@ def read_sources(path: Path, allow_example: bool) -> tuple[list[dict], list[dict
                 raw = response.read(MAX_SUBSCRIPTION_BYTES + 1)
             if len(raw) > MAX_SUBSCRIPTION_BYTES:
                 raise ValueError("订阅内容超过 5 MiB 限制。")
+            content_type = response.headers.get("Content-Type", "") if hasattr(response, "headers") else ""
             text = raw.decode("utf-8-sig")
+            preview = text.lstrip()[:120].lower()
+            if preview.startswith("<!doctype html") or preview.startswith("<html") or "text/html" in content_type.lower():
+                raise ValueError("服务器返回的是网页 HTML，不是节点订阅。常见原因：订阅链接复制错误、面板登录页/验证页、Cloudflare 拦截或订阅服务异常。")
+            if preview.startswith("{") or preview.startswith("["):
+                raise ValueError("服务器返回的是 JSON 数据，不是当前版本支持的 VLESS URI 订阅；可能是面板错误提示或其他订阅格式。")
             node_result.extend(parse_subscription(text))
         except ValueError:
             raise
