@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """叮当鸡配置助手：本地生成与检查 Mihomo 配置。"""
 from __future__ import annotations
-import os, shutil, sys, threading
+import os, shutil, sys, threading, logging, traceback
 from datetime import datetime
 from pathlib import Path
 import tkinter as tk
@@ -16,6 +16,8 @@ APP_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "DingDangJi"
 SUBSCRIPTION_FILE = APP_DIR / "subscriptions.local.yaml"
 OUTPUT_FILE = APP_DIR / "dist" / "config.yaml"
 BACKUP_DIR = APP_DIR / "backups"
+LOG_DIR = APP_DIR / "logs"
+LOG_FILE = LOG_DIR / "dingdangji.log"
 
 class DingDangJiApp:
     def __init__(self, root):
@@ -27,6 +29,9 @@ class DingDangJiApp:
         self.url_var = tk.StringVar()
         self.show_url_var = tk.BooleanVar(value=False)
         self.status_var = tk.StringVar(value="准备就绪。订阅信息只保存在本机。")
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        logging.basicConfig(filename=str(LOG_FILE), level=logging.INFO, encoding="utf-8", format="%(asctime)s [%(levelname)s] %(message)s")
         self._build_ui()
         self._load_local_subscription()
 
@@ -76,8 +81,47 @@ class DingDangJiApp:
             "• 新配置生成在本机 dist 文件夹；更新时最多保留 7 份旧配置备份。\n"
             "• 本软件不会自动修改 Clash Verge Rev 当前配置，请先在客户端单独验证。"
         ), justify="left", wraplength=650).pack(anchor="w")
-        ttk.Separator(outer).pack(fill="x", pady=(16, 8))
+        diag = ttk.LabelFrame(outer, text="运行日志与诊断", padding=10)
+        diag.pack(fill="both", expand=True, pady=(14, 0))
+        self.log_text = tk.Text(diag, height=7, wrap="word", state="disabled", font=("Consolas", 9))
+        self.log_text.pack(fill="both", expand=True)
+        log_actions = ttk.Frame(diag)
+        log_actions.pack(fill="x", pady=(7, 0))
+        ttk.Button(log_actions, text="复制诊断信息", command=self.copy_diagnostics).pack(side="left", padx=(0, 6))
+        ttk.Button(log_actions, text="打开日志文件", command=self.open_log_file).pack(side="left", padx=6)
+        ttk.Button(log_actions, text="清空界面日志", command=self.clear_log_view).pack(side="left", padx=6)
+        ttk.Separator(outer).pack(fill="x", pady=(10, 8))
         ttk.Label(outer, textvariable=self.status_var, wraplength=650).pack(anchor="w")
+        self.log("程序启动。订阅内容和密钥不会写入日志。")
+
+    def log(self, message, level="info"):
+        logging.info(message) if level == "info" else logging.error(message)
+        if hasattr(self, "log_text"):
+            self.log_text.configure(state="normal")
+            self.log_text.insert("end", f"{datetime.now():%H:%M:%S}  {message}\n")
+            self.log_text.see("end")
+            self.log_text.configure(state="disabled")
+
+    def copy_diagnostics(self):
+        try:
+            content = LOG_FILE.read_text(encoding="utf-8") if LOG_FILE.exists() else "暂无日志"
+            self.root.clipboard_clear()
+            self.root.clipboard_append(content[-12000:])
+            messagebox.showinfo("已复制", "诊断日志已复制。分享前请再次检查，不要包含订阅地址或个人信息。")
+        except OSError as exc:
+            messagebox.showerror("复制失败", str(exc))
+
+    def open_log_file(self):
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        if not LOG_FILE.exists():
+            LOG_FILE.write_text("叮当鸡诊断日志\\n", encoding="utf-8")
+        os.startfile(LOG_FILE)
+
+    def clear_log_view(self):
+        self.log_text.configure(state="normal")
+        self.log_text.delete("1.0", "end")
+        self.log_text.configure(state="disabled")
+        self.log("界面日志已清空；历史日志文件未删除。")
 
     def _toggle_url(self):
         self.url_entry.configure(show="" if self.show_url_var.get() else "*")
@@ -110,6 +154,7 @@ class DingDangJiApp:
                 messagebox.showerror("保存失败", "无法在本机保存订阅设置。")
             return False
         self.status_var.set("订阅设置已保存在本机。")
+        self.log("订阅设置已保存到本机（地址已隐藏）。")
         if show_message:
             messagebox.showinfo("保存成功", "订阅信息已保存在本机，不会上传 GitHub。")
         return True
@@ -121,6 +166,7 @@ class DingDangJiApp:
             return
         self._set_busy(True)
         self.status_var.set("正在读取订阅并生成配置，请稍候……")
+        self.log("开始更新订阅并生成配置。")
         threading.Thread(target=self._build_worker, daemon=True).start()
 
     def _build_worker(self):
@@ -147,14 +193,17 @@ class DingDangJiApp:
             for old in backups[7:]:
                 old.unlink(missing_ok=True)
             summary = f"生成成功：{len(nodes)} 个 VLESS 节点，{len(providers)} 个 provider。已完成 YAML 结构检查。"
+            logging.info(summary)
             self.root.after(0, lambda: self._build_done(summary, True))
         except Exception as exc:
             msg = str(exc)
+            logging.exception("订阅更新或配置生成失败：%s", msg)
             self.root.after(0, lambda message=msg: self._build_done("生成失败：" + message, False))
 
     def _build_done(self, message, success):
         self._set_busy(False)
         self.status_var.set(message)
+        self.log(message, "info" if success else "error")
         if success:
             messagebox.showinfo("配置已生成", message + "\n\n文件位置：\n" + str(OUTPUT_FILE) +
                 "\n\n这是静态 YAML 检查，不代表节点已连通。当前客户端配置没有被修改。")
@@ -185,7 +234,9 @@ class DingDangJiApp:
                 f"Provider：{len(data.get('proxy-providers', {}))} 个\n\n"
                 "注意：这不是 Mihomo 内核校验，也不代表节点网络连通。")
             self.status_var.set("配置静态检查通过；尚未验证内核兼容性和节点连通性。")
+            self.log("静态 YAML 检查通过。")
         except Exception as exc:
+            self.log("配置检查失败：" + str(exc), "error")
             messagebox.showerror("检查未通过", "配置检查失败：" + str(exc))
 
     def open_output_folder(self):
