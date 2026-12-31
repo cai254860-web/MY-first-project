@@ -1,0 +1,42 @@
+name: Build DingDangJi Windows EXE
+
+on:
+  push:
+    paths:
+      - "scripts/**"
+      - "config-template.yaml"
+      - "routing.yaml"
+      - "requirements.txt"
+      - ".github/workflows/build-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+      - name: Run offline tests
+        run: python -m unittest discover -s tests -v
+      - name: Build standalone EXE
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name DingDangJi --add-data "config-template.yaml;." --add-data "routing.yaml;." scripts/dingdangji_app.py
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DingDangJi-Windows-x64
+          path: dist/DingDangJi.exe
+          if-no-files-found: error
+          retention-days: 14
