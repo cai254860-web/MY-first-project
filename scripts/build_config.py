@@ -147,9 +147,11 @@ def validate_and_build(template: dict, routing: dict, providers: list[dict], nod
         if not isinstance(rule, str):
             raise ValueError("每条路由规则都必须是字符串。")
         parts = [part.strip() for part in rule.split(",")]
-        if len(parts) < 3:
+        # Mihomo MATCH is a two-field catch-all rule; other common rules
+        # carry the policy group in the third field.
+        if len(parts) < 2 or (parts[0].upper() != "MATCH" and len(parts) < 3):
             raise ValueError(f"路由规则格式不正确：{rule}")
-        target = parts[2]
+        target = parts[-1] if parts[0].upper() == "MATCH" else parts[2]
         if target not in {"DIRECT", "REJECT", "REJECT-DROP", "PASS"} and target not in group_map:
             raise ValueError(f"路由规则引用了不存在的策略组：{target}")
 
