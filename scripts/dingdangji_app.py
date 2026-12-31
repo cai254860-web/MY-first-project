@@ -93,11 +93,12 @@ class DingDangJiApp:
         except Exception:
             self.status_var.set("本地订阅文件无法读取。请重新填写并保存。")
 
-    def save_subscription(self):
+    def save_subscription(self, show_message=True):
         name, url = self.name_var.get().strip(), self.url_var.get().strip()
         if not name or not url:
-            messagebox.showwarning("信息不完整", "请填写订阅名称和订阅地址。")
-            return
+            if show_message:
+                messagebox.showwarning("信息不完整", "请填写订阅名称和订阅地址。")
+            return False
         data = {"subscriptions": [{"name": name, "format": "v2ray", "url": url}]}
         try:
             APP_DIR.mkdir(parents=True, exist_ok=True)
@@ -105,16 +106,19 @@ class DingDangJiApp:
             temp.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
             temp.replace(SUBSCRIPTION_FILE)
         except OSError:
-            messagebox.showerror("保存失败", "无法在本机保存订阅设置。")
-            return
+            if show_message:
+                messagebox.showerror("保存失败", "无法在本机保存订阅设置。")
+            return False
         self.status_var.set("订阅设置已保存在本机。")
-        messagebox.showinfo("保存成功", "订阅信息已保存在本机，不会上传 GitHub。")
+        if show_message:
+            messagebox.showinfo("保存成功", "订阅信息已保存在本机，不会上传 GitHub。")
+        return True
 
     def start_build(self):
-        if not SUBSCRIPTION_FILE.exists():
-            self.save_subscription()
-            if not SUBSCRIPTION_FILE.exists():
-                return
+        # Always persist the current form values before fetching, so edits are not ignored.
+        if not self.save_subscription(show_message=False):
+            messagebox.showwarning("信息不完整", "请填写订阅名称和订阅地址。")
+            return
         self._set_busy(True)
         self.status_var.set("正在读取订阅并生成配置，请稍候……")
         threading.Thread(target=self._build_worker, daemon=True).start()
