@@ -23,8 +23,8 @@ class DingDangJiApp:
     def __init__(self, root):
         self.root = root
         root.title("叮当鸡配置助手")
-        root.geometry("720x560")
-        root.minsize(640, 500)
+        root.geometry("820x760")
+        root.minsize(700, 650)
         self.name_var = tk.StringVar(value="wenhong")
         self.url_var = tk.StringVar()
         self.show_url_var = tk.BooleanVar(value=False)
@@ -159,6 +159,34 @@ class DingDangJiApp:
             messagebox.showinfo("保存成功", "订阅信息已保存在本机，不会上传 GitHub。")
         return True
 
+    def start_test(self):
+        if not self.save_subscription(show_message=False):
+            messagebox.showwarning("信息不完整", "请填写订阅名称和订阅地址。")
+            return
+        self._set_busy(True)
+        self.status_var.set("正在测试订阅连接与格式……")
+        self.log("开始仅测试订阅：读取服务器响应并检查节点格式，不生成配置。")
+        threading.Thread(target=self._test_worker, daemon=True).start()
+
+    def _test_worker(self):
+        try:
+            providers, nodes = build_config.read_sources(SUBSCRIPTION_FILE, allow_example=False)
+            result = f"订阅测试通过：识别到 {len(nodes)} 个 VLESS 节点、{len(providers)} 个 provider。"
+            self.root.after(0, lambda message=result: self._test_done(message, True))
+        except Exception as exc:
+            msg = str(exc)
+            logging.exception("订阅测试失败：%s", msg)
+            self.root.after(0, lambda message=msg: self._test_done("订阅测试失败：" + message, False))
+
+    def _test_done(self, message, success):
+        self._set_busy(False)
+        self.status_var.set(message)
+        self.log(message, "info" if success else "error")
+        if success:
+            messagebox.showinfo("订阅测试通过", message + "\\n\\n尚未生成配置，也未修改 Clash Verge Rev。")
+        else:
+            messagebox.showerror("订阅测试失败", message + "\\n\\n请查看下方运行日志。")
+
     def start_build(self):
         # Always persist the current form values before fetching, so edits are not ignored.
         if not self.save_subscription(show_message=False):
@@ -212,8 +240,12 @@ class DingDangJiApp:
 
     def _set_busy(self, busy):
         state = "disabled" if busy else "normal"
-        for button in (self.save_btn, self.build_btn, self.check_btn, self.open_btn, self.restore_btn):
+        for button in (self.save_btn, self.build_btn, self.test_btn, self.check_btn, self.open_btn, self.restore_btn):
             button.configure(state=state)
+        if busy:
+            self.progress.start(12)
+        else:
+            self.progress.stop()
 
     def check_config(self):
         if not OUTPUT_FILE.exists():
